@@ -11,6 +11,7 @@ Verified on the **cylinder model**: a transparent tube with two spinning LED bar
 | Upload of `.bin` files (TCP 5499), about 0.4–0.6 MB/s | ✅ verified (files up to 23 MB) |
 | `.bin` encoder for the cylinder (profile 5) | ✅ output is byte identical to the vendor's PC tool, and plays on the fan |
 | `holofan.py status` / `upload`, `holofan.ps1 status` | ✅ tested on the fan |
+| Automatic retry with a pause, partial-file cleanup, `--replace`, `delete NAME` | ⚠️ new, tested against a fake fan and with `status` on the real one, not yet with a real upload |
 | `holofan.py encode` from PNG/GIF (needs Pillow) | ⚠️ not tested yet, `encode-raw` (raw BGR frames on stdin) is tested |
 | `.bin` encoder for the other profiles (flat fans) | ⚠️ implemented, nearly identical to the vendor tool, **not tested on hardware** |
 | Power on/off and Bluetooth on/off codes | ⚠️ found in the app, not tested |
@@ -38,14 +39,18 @@ This repo makes the fan a normal network device. Any PC, Raspberry Pi or home se
 python python/holofan.py status                      # files on the SD card and what is playing
 python python/holofan.py cmd playIndex:2 loopSingle  # play file 2 and repeat it
 python python/holofan.py encode panorama.png HELLO.bin --spin 8   # 3:1 image, one turn per 8 s
-python python/holofan.py upload HELLO.bin
+python python/holofan.py upload HELLO.bin --replace  # deletes an old HELLO.bin first
+python python/holofan.py delete HELLO.bin            # delete by name (looks the index up first)
 ```
 
 ```powershell
 .\powershell\holofan.ps1 status
 .\powershell\holofan.ps1 cmd playNext
-.\powershell\holofan.ps1 upload .\HELLO.bin
+.\powershell\holofan.ps1 upload .\HELLO.bin -Replace
+.\powershell\holofan.ps1 delete HELLO.bin
 ```
+
+Uploads wait a few seconds first and retry up to 3 times (`--tries` / `-Tries`), because the fan ignores an upload that starts right after the previous one.
 
 > Example timings: a 9.6 MB file (100 frames, 5 s of animation) uploads in about 15 s, and a 23 MB file (240 frames) in about 57 s. Please open an issue if something does not work on your fan.
 

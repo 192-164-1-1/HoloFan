@@ -9,7 +9,8 @@ Pure standard library. Pillow is only needed to encode PNG/JPG/GIF files (pip in
   python holofan.py cmd playIndex:2 loopSingle
   python holofan.py encode panorama.png out.bin            (still image, 1 s)
   python holofan.py encode anim.gif out.bin --spin 6       (GIF, plus a full turn every 6 s)
-  python holofan.py upload out.bin --name MYFILE.bin
+  python holofan.py upload out.bin --name MYFILE.bin [--replace]
+  python holofan.py delete MYFILE.bin
 """
 import argparse, os, random, re, socket, sys, time
 
@@ -63,8 +64,14 @@ def parse_status(raw):
     return {'files': files, 'playing': int(m.group('cur')), 'is_playing': m.group('play') == '1'}
 
 
-def control(commands=(), host=HOST, gap=1.5):
-    """Send [(name, index|None), ...] and return the parsed status."""
+def control(commands=(), host=HOST, gap=1.5, status_tries=3):
+    """Send [(name, index|None), ...] and return the parsed status.
+
+    If no complete status arrives, only extra heartbeats are sent (never the commands again:
+    a repeated deleteFile would delete the file that moved into the same index).
+    Raises IOError when the fan still gives no valid status, so callers never mistake
+    a missing reply for an empty file list.
+    """
     with socket.create_connection((host, CONTROL_PORT), timeout=5) as s:
         s.sendall(frame('heartbeat'))
         last = _read_for(s, 1.2)
@@ -75,7 +82,39 @@ def control(commands=(), host=HOST, gap=1.5):
             r = _read_for(s, 1.2)
             if r:
                 last = r
-        return parse_status(last)
+        st = parse_status(last)
+        for _ in range(status_tries):
+            if st:
+                break
+            s.sendall(frame('heartbeat'))
+            r = _read_for(s, 1.5)
+            if r:
+                st = parse_status(r)
+        if not st:
+            raise IOError('no valid status from the fan (port %d)' % CONTROL_PORT)
+        return st
+
+
+def find(status, name):
+    """Index of the first file called `name` (case-insensitive), or None."""
+    for f in status['files']:
+        if f['name'].lower() == name.lower():
+            return f['index']
+    return None
+
+
+def delete_by_name(name, host=HOST):
+    """Delete one file by name, safely: index from a fresh status, one delete, wait, fresh status.
+
+    Never deletes twice on the same status: the list right after a delete can be stale.
+    Returns the new status (unchanged if the file was not there).
+    """
+    idx = find(control(host=host), name)
+    if idx is None:
+        return control(host=host)
+    control([('deleteFile', idx)], host=host)
+    time.sleep(3)
+    return control(host=host)
 
 
 # ---------------------------------------------------------------- upload (TCP 5499)
@@ -86,7 +125,10 @@ def _wait_ack(sock, prefix, timeout=5.0):
     sock.settimeout(timeout)
     buf, end = b'', time.time() + timeout
     while time.time() < end:
-        chunk = sock.recv(128)
+        try:
+            chunk = sock.recv(128)
+        except socket.timeout:
+            break
         if not chunk:
             break
         buf += chunk
@@ -118,6 +160,32 @@ def upload(path, name=None, host=HOST, progress=None):
         s.sendall(b'd31d88DEF' + TAIL)
         time.sleep(0.5)
     return packets
+
+
+def upload_safe(path, name=None, host=HOST, progress=None, tries=3, replace=False):
+    """upload() with the lessons from real use:
+
+    - the fan needs a pause between two uploads (a second upload started right away got no
+      'd30d66' ack), so it waits 5, 10, 15 s before the attempts;
+    - before a retry, a partial file left by an attempt that died mid-transfer is deleted,
+      so the fan does not end up with two files of the same name;
+    - replace=True deletes an existing file with the same name first.
+    """
+    name = name or os.path.basename(path)
+    if replace:
+        delete_by_name(name, host)
+    for k in range(1, tries + 1):
+        time.sleep(5 * k)
+        try:
+            return upload(path, name, host, progress)
+        except (IOError, OSError):
+            if k == tries:
+                raise
+            try:
+                time.sleep(3)
+                delete_by_name(name, host)
+            except (IOError, OSError):
+                pass
 
 
 # ---------------------------------------------------------------- .bin encoder
@@ -282,6 +350,10 @@ def main(argv=None):
     u = sub.add_parser('upload', help='upload a .bin (8.3 names work best, e.g. MYFILE.bin)')
     u.add_argument('file')
     u.add_argument('--name')
+    u.add_argument('--replace', action='store_true', help='delete a file with the same name first')
+    u.add_argument('--tries', type=int, default=3, help='attempts, with a pause before each (default 3)')
+    d = sub.add_parser('delete', help='delete one file by name (safe: fresh index, one delete)')
+    d.add_argument('name')
     e = sub.add_parser('encode', help='image/GIF -> .bin (needs Pillow)')
     e.add_argument('image')
     e.add_argument('out')
@@ -307,8 +379,11 @@ def main(argv=None):
         print(control(cmds, host=a.host))
     elif a.op == 'upload':
         t = time.time()
-        n = upload(a.file, a.name, a.host, lambda k, n: print(f'\r{k}/{n}', end='', flush=True))
+        n = upload_safe(a.file, a.name, a.host, lambda k, n: print(f'\r{k}/{n}', end='', flush=True),
+                        tries=max(1, a.tries), replace=a.replace)
         print(f'\nuploaded {n} packets in {time.time() - t:.1f} s')
+    elif a.op == 'delete':
+        print(delete_by_name(a.name, a.host))
     elif a.op == 'encode':
         frames = list(image_frames(a.image, a.profile, a.spin, a.seconds))
         W, H = frames[0][0], frames[0][1]

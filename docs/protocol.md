@@ -49,6 +49,8 @@ c30c38 + 3 letters + file list + NN (playing index) + H5x + 1|0 (playing|paused)
 
 **Tip:** send a heartbeat, then the command, wait about 1.5 s, and send a heartbeat again to read the new state.
 
+**Robustness:** treat a missing or incomplete status reply as an error, not as an empty file list. Otherwise a script can upload a file that is already there (two files with the same name) or think a delete worked when it did not. If the reply is incomplete, send another heartbeat (the tools try 3 extra times). Never resend the command itself: a second `deleteFile` deletes the file that has moved into that index.
+
 ## Upload, TCP 5499
 
 1. **Info frame:** `d31d66DF` + one byte `len(name) + 0x3D` + 4 bytes (big endian) padded size + name (GBK/ASCII) + `a4a8c2e3`.
@@ -58,4 +60,4 @@ c30c38 + 3 letters + file list + NN (playing index) + H5x + 1|0 (playing|paused)
    - After every 20th packet, and after the last one, wait for a reply starting with `d30d88` (for example `d30d88DEJ0000a4a8c2e3`).
 3. **End frame:** `d31d88DEFa4a8c2e3`.
 
-If a file with the same name already exists, delete it first. **Wait a few seconds between two uploads.** A second upload started right after the first one got no `d30d66` ack, and waiting 5 s and retrying fixed it. Uploading an 11.5 MB file (8000 packets) takes about 30 s.
+If a file with the same name already exists, delete it first. **Wait a few seconds between two uploads.** A second upload started right after the first one got no `d30d66` ack, and waiting 5 s and retrying fixed it. If an upload fails, delete the file name before trying again: an upload that stopped partway may have left a partial file under that name (not confirmed on hardware, but cheap to guard against). `holofan.py upload` and `holofan.ps1 upload` do this themselves; add `--replace` / `-Replace` to delete an existing copy first. Uploading an 11.5 MB file (8000 packets) takes about 30 s.

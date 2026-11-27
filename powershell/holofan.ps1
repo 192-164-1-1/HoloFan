@@ -1,14 +1,17 @@
 param(
-  [Parameter(Mandatory, Position = 0)] [ValidateSet('status', 'cmd', 'upload')] [string]$Op,
+  [Parameter(Mandatory, Position = 0)] [ValidateSet('status', 'cmd', 'upload', 'delete')] [string]$Op,
   [Parameter(Position = 1, ValueFromRemainingArguments)] [string[]]$Args2 = @(),
   [string]$Name = '',
+  [switch]$Replace,
+  [ValidateRange(1, 10)] [int]$Tries = 3,
   [string]$HostIp = '192.168.4.1'
 )
 # holofan for Windows PowerShell 5.1+ (no extra modules). Control and upload; use python/holofan.py to encode.
 #   .\holofan.ps1 status
 #   .\holofan.ps1 cmd playNext
 #   .\holofan.ps1 cmd playIndex:2 loopSingle
-#   .\holofan.ps1 upload .\MYFILE.bin [-Name MYFILE.bin]
+#   .\holofan.ps1 upload .\MYFILE.bin [-Name MYFILE.bin] [-Replace] [-Tries 3]
+#   .\holofan.ps1 delete MYFILE.bin
 $ErrorActionPreference = 'Stop'
 $A = [Text.Encoding]::ASCII
 $Codes = @{ playNext = '32'; playPrevious = '33'; playPause = '34'; playPlay = '35'; loopAll = '36'; loopSingle = '37'
@@ -39,8 +42,20 @@ function Invoke-Control([string[]]$specs) {
       $s.Write($f, 0, $f.Length); Start-Sleep -Milliseconds 1500
       $s.Write($hb, 0, $hb.Length); $r = Read-For $s 1200; if ($r) { $last = $r }
     }
-    ConvertFrom-Status $last
+    # No complete status: send extra heartbeats only (never the commands again; a repeated deleteFile
+    # would delete the next file). Throw rather than return an empty-looking file list.
+    $st = ConvertFrom-Status $last
+    for ($k = 0; -not $st -and $k -lt 3; $k++) { $s.Write($hb, 0, $hb.Length); $r = Read-For $s 1500; if ($r) { $st = ConvertFrom-Status $r } }
+    if (-not $st) { throw 'no valid status from the fan (port 5233)' }
+    $st
   } finally { $c.Close() }
+}
+# Delete one file by name, safely: index from a fresh status, one delete, wait, fresh status.
+function Remove-ByName([string]$name) {
+  $hit = @((Invoke-Control @()).Files | ? { $_.Name -ieq $name })
+  if (-not $hit.Count) { return Invoke-Control @() }
+  $null = Invoke-Control @("deleteFile:$($hit[0].Index)"); Start-Sleep -Seconds 3
+  Invoke-Control @()
 }
 function Wait-Ack($s, [string]$prefix) {
   $buf = New-Object byte[] 128; $have = 0; $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -74,9 +89,23 @@ function Send-File([string]$path, [string]$name) {
     "uploaded $name ($packets packets) in {0:N1} s" -f $sw.Elapsed.TotalSeconds
   } finally { $c.Close() }
 }
+# The fan needs a pause between two uploads, so wait 5/10/15 s before the attempts.
+# Before a retry, delete a partial file a failed attempt may have left under the same name.
+function Send-FileSafe([string]$path, [string]$name) {
+  if ($Replace) { $null = Remove-ByName $name }
+  for ($k = 1; $k -le $Tries; $k++) {
+    Start-Sleep -Seconds (5 * $k)
+    try { return Send-File $path $name } catch {
+      if ($k -ge $Tries) { throw }
+      Write-Warning "attempt $k failed: $($_.Exception.Message)"
+      try { Start-Sleep -Seconds 3; $null = Remove-ByName $name } catch {}
+    }
+  }
+}
 
 switch ($Op) {
   'status' { $st = Invoke-Control @(); $st.Files | Format-Table; "playing: $($st.Playing)  running: $($st.IsPlaying)" }
   'cmd'    { $st = Invoke-Control $Args2; $st.Files | Format-Table; "playing: $($st.Playing)  running: $($st.IsPlaying)" }
-  'upload' { if (-not $Args2) { throw 'usage: holofan.ps1 upload FILE.bin [-Name NAME.bin]' }; if (-not $Name) { $Name = [IO.Path]::GetFileName($Args2[0]) }; Send-File $Args2[0] $Name }
+  'upload' { if (-not $Args2) { throw 'usage: holofan.ps1 upload FILE.bin [-Name NAME.bin] [-Replace] [-Tries 3]' }; if (-not $Name) { $Name = [IO.Path]::GetFileName($Args2[0]) }; Send-FileSafe (Resolve-Path $Args2[0]).Path $Name }
+  'delete' { if (-not $Args2) { throw 'usage: holofan.ps1 delete NAME.bin' }; $st = Remove-ByName $Args2[0]; $st.Files | Format-Table; "playing: $($st.Playing)  running: $($st.IsPlaying)" }
 }
