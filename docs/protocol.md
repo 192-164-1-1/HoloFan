@@ -1,0 +1,59 @@
+# Protocol (cylinder model, verified)
+
+The fan runs its own open access point and listens at `192.168.4.1`. Only two TCP ports are open:
+
+| Port | Use |
+|---|---|
+| 5233 | control and status (ASCII frames) |
+| 5499 | file upload |
+
+Every frame ends with the ASCII tail `a4a8c2e3`. In the vendor app this is called the "legacy TCP" protocol, which suggests that newer models may speak something else.
+
+## Control, TCP 5233
+
+| Frame | Meaning |
+|---|---|
+| `c31c` + CODE + `abc` + `a4a8c2e3` | plain command |
+| `c31c` + CODE + `abe` + NN + `a4a8c2e3` | command with a two-digit file index NN |
+
+| Code | Command | Notes |
+|---|---|---|
+| 32 | playNext | |
+| 33 | playPrevious | |
+| 34 | playPause | |
+| 35 | playPlay | |
+| 36 | loopAll | plays all files in order |
+| 37 | loopSingle | repeats the current file |
+| 38 | heartbeat | the fan replies with its status |
+| 39 | deleteFile NN | the indexes of the following files shift down |
+| 40 | playIndex NN | |
+| 43 / 44 | bleOff / bleOn | untested |
+| 45 / 89 | powerOn / powerOff | |
+| 88 | **format SD card** | never send this unless you mean it |
+
+Example: `c31c40abe02a4a8c2e3` plays file 2.
+
+### Status reply
+
+The fan sends a status frame after a heartbeat:
+
+```
+c30c38 + 3 letters + file list + NN (playing index) + H5x + 1|0 (playing|paused) + a4a8c2e3
+```
+
+- Each file in the list is written as `17` + NN (index) + NN + `.` + 8.3 file name, for example `170101.CLOCK.bin`.
+- The 3 letters seen so far are `adm`, `ack` and `aeo`.
+- A practical regex for the whole reply: `^c30c38...(?<list>.*?)(?<cur>\d\d)H5\d(?<play>[01])a4a8c2e3`
+
+**Tip:** send a heartbeat, then the command, wait about 1.5 s, and send a heartbeat again to read the new state.
+
+## Upload, TCP 5499
+
+1. **Info frame:** `d31d66DF` + one byte `len(name) + 0x3D` + 4 bytes (big endian) padded size + name (GBK/ASCII) + `a4a8c2e3`.
+   - The padded size is `ceil(size / 1440) * 1440`.
+   - Wait for a reply starting with `d30d66` and ending with `a4a8c2e3`.
+2. **Data packets:** `d31d88JMP` + 1440 bytes of data (zero padded at the end of the file) + `000a4a8c2e3`, 1460 bytes per packet.
+   - After every 20th packet, and after the last one, wait for a reply starting with `d30d88` (for example `d30d88DEJ0000a4a8c2e3`).
+3. **End frame:** `d31d88DEFa4a8c2e3`.
+
+If a file with the same name already exists, delete it first. Uploading an 11.5 MB file (8000 packets) takes about 30 s.

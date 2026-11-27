@@ -1,0 +1,4 @@
+*.bin
+*.bgr
+*.vendor
+__pycache__/
