@@ -8,8 +8,10 @@ Verified on the **cylinder model**: a transparent tube with two spinning LED bar
 |---|---|
 | Control: play, pause, next, previous, play by index, loop modes, delete (TCP 5233) | ✅ verified |
 | File list and current status | ✅ verified |
-| Upload of `.bin` files (TCP 5499), about 0.4 MB/s | ✅ verified |
+| Upload of `.bin` files (TCP 5499), about 0.4–0.6 MB/s | ✅ verified (files up to 23 MB) |
 | `.bin` encoder for the cylinder (profile 5) | ✅ output is byte identical to the vendor's PC tool, and plays on the fan |
+| `holofan.py status` / `upload`, `holofan.ps1 status` | ✅ tested on the fan |
+| `holofan.py encode` from PNG/GIF (needs Pillow) | ⚠️ not tested yet, `encode-raw` (raw BGR frames on stdin) is tested |
 | `.bin` encoder for the other profiles (flat fans) | ⚠️ implemented, nearly identical to the vendor tool, **not tested on hardware** |
 | Power on/off and Bluetooth on/off codes | ⚠️ found in the app, not tested |
 
@@ -45,7 +47,7 @@ python python/holofan.py upload HELLO.bin
 .\powershell\holofan.ps1 upload .\HELLO.bin
 ```
 
-> The protocol was verified with the author's own scripts. The CLI tools in this repo are clean rewrites of those scripts and are still new, so please open an issue if something does not work.
+> Example timings: a 9.6 MB file (100 frames, 5 s of animation) uploads in about 15 s, and a 23 MB file (240 frames) in about 57 s. Please open an issue if something does not work on your fan.
 
 Commands: `playNext`, `playPrevious`, `playPause`, `playPlay`, `playIndex:N`, `loopAll`, `loopSingle`, `deleteFile:N`, `powerOn`, `powerOff`, `bleOn`, `bleOff`.
 
@@ -54,7 +56,7 @@ Commands: `playNext`, `playPrevious`, `playPause`, `playPlay`, `playIndex:N`, `l
 - **Images for the cylinder** are panoramas with a 3:1 ratio, 1560×520 by default. The left edge and the right edge meet behind the cylinder. One frame covers the whole circumference, and the fan plays 20 frames per second.
 - **File names:** use short DOS-style names like `CLOCK.bin`. The fan lists the files sorted by name, and the index numbers change when you add or delete files, so look a file up by name before playing it.
 - **Code `88` formats the SD card.** It is intentionally not included in the tools.
-- **Tested so far:** uploads of 10–25 MB (a few hundred frames) work fine.
+- **File size:** one frame is about 95 KB, so 12 s of animation is about 23 MB. Uploads of that size work fine. Uploading does not interrupt playback, and the new file shows up in the list right away.
 - **Black is transparent.** Darker colours also look calmer in a room; around 80 % brightness worked well for us.
 
 ## Documentation
