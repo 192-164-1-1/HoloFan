@@ -58,4 +58,4 @@ c30c38 + 3 letters + file list + NN (playing index) + H5x + 1|0 (playing|paused)
    - After every 20th packet, and after the last one, wait for a reply starting with `d30d88` (for example `d30d88DEJ0000a4a8c2e3`).
 3. **End frame:** `d31d88DEFa4a8c2e3`.
 
-If a file with the same name already exists, delete it first. Uploading an 11.5 MB file (8000 packets) takes about 30 s.
+If a file with the same name already exists, delete it first. **Wait a few seconds between two uploads.** A second upload started right after the first one got no `d30d66` ack, and waiting 5 s and retrying fixed it. Uploading an 11.5 MB file (8000 packets) takes about 30 s.
