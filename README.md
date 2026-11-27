@@ -15,6 +15,18 @@ Verified on the **cylinder model**: a transparent tube with two spinning LED bar
 
 Other fan types (flat discs, other apps) may use the same or a different protocol. See [docs/other-devices.md](docs/other-devices.md), and reports are very welcome.
 
+## Why this exists
+
+These fans are sold under many names ("3D hologram fan", "5D 360° holographic air display", "hologram cylinder"...), usually with very little documentation. For the cylinder model there is no usable software for a PC:
+
+- **iPhone only:** the official way to upload content over WiFi is the **5D HoLo** app, which is only on the App Store.
+- **Android:** there is no version on Google Play. An APK of the same app circulates online, but its origin is unknown, and the other Android apps for similar fans (3D Circle, 3D LED FAN, HoloBall) do not talk to this model.
+- **Windows:** the old **5DDisplayer** tool can make `.bin` files, but cannot send them to this model over WiFi. The "5D HoLo" Windows program uses another protocol that the cylinder does not answer.
+- **The included "dongle"** is just a USB microSD card reader. Without a phone, the only option is to take out the SD card and copy files by hand.
+- **No API, no automation:** there is no way to show live data (a clock, follower counts, a dashboard, notifications) without sitting at a phone.
+
+This repo makes the fan a normal network device. Any PC, Raspberry Pi or home server on the fan's WiFi can upload new content, switch between files and run it on a schedule. We use it to show company statistics that refresh every hour, plus a short animation when there are new followers.
+
 ## Quick start
 
 1. Join the fan's WiFi. Tip: a PC with cable internet can stay on the fan's WiFi at the same time.
@@ -61,3 +73,7 @@ The protocol was worked out from the vendor's own apps for interoperability. The
 This project is not affiliated with the manufacturer. Use it at your own risk: a wrong command could, for example, delete files on the fan.
 
 License: MIT
+
+---
+
+**Keywords:** 3D hologram fan, holographic LED fan, 5D HoLo, 5D 360 holographic air display, hologram cylinder, 3D-xxxx WiFi, 192.168.4.1, LED POV display, persistence of vision, 5DDisplayer, .bin format, reverse engineering, upload without app, PC software, Windows, Linux, Python, PowerShell, Raspberry Pi, Home Assistant
