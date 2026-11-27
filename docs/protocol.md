@@ -25,13 +25,15 @@ Every frame ends with the ASCII tail `a4a8c2e3`. In the vendor app this is calle
 | 36 | loopAll | plays all files in order |
 | 37 | loopSingle | repeats the current file |
 | 38 | heartbeat | the fan replies with its status |
-| 39 | deleteFile NN | the indexes of the following files shift down |
+| 39 | deleteFile NN | the indexes of the following files shift down; see the warning below |
 | 40 | playIndex NN | |
 | 43 / 44 | bleOff / bleOn | untested |
 | 45 / 89 | powerOn / powerOff | |
 | 88 | **format SD card** | never send this unless you mean it |
 
 Example: `c31c40abe02a4a8c2e3` plays file 2.
+
+> **Warning:** the status sent right after a delete can still show the old list. If you delete by index in a loop, wait about 3 s and send a fresh heartbeat before using the indexes again. Otherwise you can delete the file that has moved into the same index. We lost a file that way.
 
 ### Status reply
 
