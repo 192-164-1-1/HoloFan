@@ -7,6 +7,8 @@ The fan runs its own open access point and listens at `192.168.4.1`. Only two TC
 | 5233 | control and status (ASCII frames) |
 | 5499 | file upload |
 
+We also scanned the ports other projects use (80, 4800, 6454, 6666, 8080, 8888, 9000, 9999, 20320): all closed on our unit. There is no live-streaming port; new content has to be uploaded as a `.bin` file and then played.
+
 Every frame ends with the ASCII tail `a4a8c2e3`. In the vendor app this is called the "legacy TCP" protocol, which suggests that newer models may speak something else.
 
 ## Control, TCP 5233
@@ -28,7 +30,9 @@ Every frame ends with the ASCII tail `a4a8c2e3`. In the vendor app this is calle
 | 39 | deleteFile NN | the indexes of the following files shift down; see the warning below |
 | 40 | playIndex NN | |
 | 43 / 44 | bleOff / bleOn | untested |
-| 45 / 89 | powerOn / powerOff | |
+| 45 / 89 | powerOn / powerOff | accepted, but no visible effect on our cylinder (motor and LEDs keep running) |
+| 95 / 94 | powerOn / powerOff in another open project's "V3" class | accepted, but no visible effect on our cylinder either |
+| 99 | API / version info (from another open project) | untested |
 | 88 | **format SD card** | never send this unless you mean it |
 
 Example: `c31c40abe02a4a8c2e3` plays file 2.
@@ -44,7 +48,7 @@ c30c38 + 3 letters + file list + NN (playing index) + H5x + 1|0 (playing|paused)
 ```
 
 - Each file in the list is written as `17` + NN (index) + NN + `.` + 8.3 file name, for example `170101.CLOCK.bin`.
-- The 3 letters seen so far are `adm`, `ack` and `aeo`.
+- The 3 letters seen so far are `adm`, `ack`, `aeo`, `ahc` and `als`. Their meaning is unknown; they do not show the power state or the loop mode.
 - A practical regex for the whole reply: `^c30c38...(?<list>.*?)(?<cur>\d\d)H5\d(?<play>[01])a4a8c2e3`
 
 **Tip:** send a heartbeat, then the command, wait about 1.5 s, and send a heartbeat again to read the new state.

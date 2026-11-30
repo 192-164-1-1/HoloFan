@@ -8,13 +8,15 @@ Verified on the **cylinder model**: a transparent tube with two spinning LED bar
 |---|---|
 | Control: play, pause, next, previous, play by index, loop modes, delete (TCP 5233) | ✅ verified |
 | File list and current status | ✅ verified |
-| Upload of `.bin` files (TCP 5499), about 0.4–0.6 MB/s | ✅ verified (files up to 23 MB) |
+| Upload of `.bin` files (TCP 5499), about 0.3–0.6 MB/s | ✅ verified (files up to 33 MB) |
 | `.bin` encoder for the cylinder (profile 5) | ✅ output is byte identical to the vendor's PC tool, and plays on the fan |
 | `holofan.py status` / `upload`, `holofan.ps1 status` | ✅ tested on the fan |
 | Automatic retry with a pause, partial-file cleanup, `--replace`, `delete NAME` | ⚠️ new, tested against a fake fan and with `status` on the real one, not yet with a real upload |
 | `holofan.py encode` from PNG/GIF (needs Pillow) | ⚠️ not tested yet, `encode-raw` (raw BGR frames on stdin) is tested |
 | `.bin` encoder for the other profiles (flat fans) | ⚠️ implemented, nearly identical to the vendor tool, **not tested on hardware** |
-| Power on/off and Bluetooth on/off codes | ⚠️ found in the app, not tested |
+| Power on/off codes (`45` / `89`, and `95` / `94` from another project) | ❌ accepted, but no visible effect on our unit: the motor and the LEDs keep running, and the status reply has no power field |
+| Live streaming | ❌ not available: only ports 5233 and 5499 are open, so new content is uploaded as a file and then played |
+| Bluetooth on/off codes | ⚠️ found in the app, not tested |
 
 Other fan types (flat discs, other apps) may use the same or a different protocol. See [docs/other-devices.md](docs/other-devices.md), and reports are very welcome.
 
@@ -52,7 +54,7 @@ python python/holofan.py delete HELLO.bin            # delete by name (looks the
 
 Uploads wait a few seconds first and retry up to 3 times (`--tries` / `-Tries`), because the fan ignores an upload that starts right after the previous one.
 
-> Example timings: a 9.6 MB file (100 frames, 5 s of animation) uploads in about 15 s, and a 23 MB file (240 frames) in about 57 s. Please open an issue if something does not work on your fan.
+> Example timings: a 9.6 MB file (100 frames, 5 s of animation) uploads in about 15 s, a 23 MB file (240 frames) in about 57 s, and a 33 MB file (360 frames) in about 100 s. Please open an issue if something does not work on your fan.
 
 Commands: `playNext`, `playPrevious`, `playPause`, `playPlay`, `playIndex:N`, `loopAll`, `loopSingle`, `deleteFile:N`, `powerOn`, `powerOff`, `bleOn`, `bleOff`.
 
@@ -63,6 +65,12 @@ Commands: `playNext`, `playPrevious`, `playPause`, `playPlay`, `playIndex:N`, `l
 - **Code `88` formats the SD card.** It is intentionally not included in the tools.
 - **File size:** one frame is about 95 KB, so 12 s of animation is about 23 MB. Uploads of that size work fine. Uploading does not interrupt playback, and the new file shows up in the list right away.
 - **Black is transparent.** Darker colours also look calmer in a room; around 80 % brightness worked well for us.
+
+Seen on our unit (the cylinder model above). Other models may behave differently:
+
+- **After the power comes back, the fan loops through all files.** The status reply does not show the loop mode, so send `loopSingle` again (with `playIndex`) whenever the fan has been off.
+- **There is no working "off" over WiFi.** To make the fan dark without cutting the power, play an all-black file; the motor keeps spinning. To stop the motor, cut the power (a timer plug works).
+- **Readability with 80 LEDs in height:** text smaller than about 44 px (of the 520 px image height) is hard to read. A condensed font fits more letters at a readable size, and showing a short text twice around the cylinder makes it readable from every side. About 18 s per full turn felt comfortable for slowly rotating panoramas; 12 s felt a bit fast and 6 s too fast.
 
 ## Documentation
 
